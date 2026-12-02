@@ -12,6 +12,16 @@ let logger = null
 const unsafeKeys = ["__proto__", "constructor", "prototype"]
 
 /**
+ * Normalize the settings prefix used on environment variables and Infisical secrets.
+ * @param prefix The prefix, default is "SMU_".
+ * @returns The prefix, always ending with an underscore.
+ */
+export const normalizePrefix = (prefix?: string): string => {
+    if (!prefix) return "SMU_"
+    return prefix.endsWith("_") ? prefix : `${prefix}_`
+}
+
+/**
  * Finds the correct path to the file looking first on the (optional) base path
  * then the current or running directory, finally the root directory.
  * Returns null if file is not found.

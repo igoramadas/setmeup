@@ -104,6 +104,39 @@ describe("SetMeUp Infisical Tests", function () {
         })
     })
 
+    it("Load and save prefixed secrets", async function () {
+        const secrets = {
+            secrets: [
+                {secretKey: "SMU_prefixed_url", secretValue: "https://prefixed"},
+                {secretKey: "prefixed_url", secretValue: "https://unprefixed"},
+                {secretKey: "MYAPP_prefixed_port", secretValue: "8080"}
+            ]
+        }
+
+        mockFetch(secrets)
+        assert.deepEqual(await setmeup.loadFromInfisical(connection), {prefixed: {url: "https://prefixed"}, MYAPP: {prefixed: {port: 8080}}})
+
+        mockFetch(secrets)
+        assert.deepEqual(await setmeup.loadFromInfisical({...connection, prefix: "MYAPP"}), {prefixed: {url: "https://unprefixed", port: 8080}, SMU: {prefixed: {url: "https://prefixed"}}})
+
+        mockFetch(secrets, {secrets: []})
+        assert.deepEqual(await setmeup.saveToInfisical({prefixed: {url: "https://new", port: 8080}}, connection), ["SMU_prefixed_url", "prefixed_port"])
+
+        // Prefixed secret still wins over unprefixed one of different case when lowercase is enabled.
+        mockFetch({
+            secrets: [
+                {secretKey: "APP_URL", secretValue: "https://old"},
+                {secretKey: "app_url", secretValue: "https://plain"},
+                {secretKey: "SMU_APP_URL", secretValue: "https://preferred"}
+            ]
+        })
+        assert.deepEqual(await setmeup.loadFromInfisical({...connection, lowercase: true}), {app: {url: "https://preferred"}})
+
+        // New key starting with the prefix is saved with the prefix prepended so it round-trips to the same path.
+        mockFetch({secrets: [{secretKey: "app_url", secretValue: "https://root"}]}, {secrets: []})
+        assert.deepEqual(await setmeup.saveToInfisical({app: {url: "https://nested"}}, {...connection, prefix: "app"}), ["app_app_url"])
+    })
+
     it("Skip saving unchanged values", async function () {
         mockFetch({secrets: [{secretKey: "service_port", secretValue: "9090"}]})
 

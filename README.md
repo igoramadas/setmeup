@@ -151,7 +151,7 @@ setmeup.loadFromEnv(null, {overwrite: false})
 
 ### Loading and saving with Infisical
 
-Settings can also be loaded from and saved to an [Infisical](https://infisical.com) project, using a [Universal Auth](https://infisical.com/docs/documentation/platform/identities/universal-auth) machine identity. No extra dependencies are needed, as SetMeUp calls the Infisical API directly. Secret keys follow the same format as environment variables, but without a prefix, so the secret `service_urlBackend` maps to `settings.service.urlBackend`.
+Settings can also be loaded from and saved to an [Infisical](https://infisical.com) project, using a [Universal Auth](https://infisical.com/docs/documentation/platform/identities/universal-auth) machine identity. No extra dependencies are needed, as SetMeUp calls the Infisical API directly. Secret keys follow the same format as environment variables, with the prefix being optional, so the secrets `service_urlBackend` and `SMU_service_urlBackend` both map to `settings.service.urlBackend`. The prefix is "SMU\_" by default, and can be changed via the `prefix` option. If both exist, the prefixed secret wins.
 
 The connection is set with the following environment variables, or via the options passed to each method:
 
@@ -170,7 +170,11 @@ await setmeup.loadFromInfisical()
 // Options can also be passed directly, here forcing keys to lowercase and not overwriting existing settings.
 await setmeup.loadFromInfisical({environment: "staging", secretPath: "/myapp", lowercase: true, overwrite: false})
 
+// Or using your own prefix, so MYAPP_service_urlBackend maps to settings.service.urlBackend.
+await setmeup.loadFromInfisical({prefix: "MYAPP"})
+
 // Save (create or update) settings to Infisical, here stored as service_urlBackend and service_ports.
+// If a matching prefixed secret already exists (SMU_service_urlBackend, for example), that one is updated instead.
 // Saved values are also merged into the current settings. Arrays are saved as JSON, null values are skipped.
 await setmeup.saveToInfisical({service: {urlBackend: "https://api.myapp.com", ports: [80, 443]}})
 
@@ -178,7 +182,7 @@ await setmeup.saveToInfisical({service: {urlBackend: "https://api.myapp.com", po
 await setmeup.saveToInfisical(setmeup.settings)
 ```
 
-Secrets from imported folders are loaded as well, and secrets defined on the path itself win over imported ones. Please note that setting keys containing underscores can't be round-tripped, as each underscore defines a new level on the settings tree.
+Secrets from imported folders are loaded as well; prefixed secrets win over unprefixed ones, and within each group secrets defined on the path itself win over imported ones. Please note that setting keys containing underscores can't be round-tripped, as each underscore defines a new level on the settings tree.
 
 A few things to keep in mind when saving:
 
@@ -186,7 +190,7 @@ A few things to keep in mind when saving:
 - Saving fails if a value has leading or trailing whitespace, as Infisical would trim it.
 - Saving fails if a value would replace existing nested secrets, for example saving `service.ports` as an array while `service_ports_http` exists, as nested secrets win when loading. Remove them on Infisical first.
 - On folders requiring approval for changes made by the machine identity, the changes are merged into the current settings right away, but Infisical only stores them once approved. Until then, other apps loading from Infisical will be out of sync.
-- The `siteUrl` must use HTTPS, except for local instances on localhost. The SMU_INFISICAL_* variables are never loaded as settings by `loadFromEnv()`.
+- The `siteUrl` must use HTTPS, except for local instances on localhost. The `SMU_INFISICAL_*` variables are never loaded as settings by `loadFromEnv()`.
 
 ## Encrypting settings
 

@@ -1,7 +1,7 @@
 // SetMeUp: infisical.ts
 
 import {InfisicalOptions} from "./types"
-import {parseEnvValue} from "./utils"
+import {normalizePrefix, parseEnvValue} from "./utils"
 
 /** Infisical secret as returned by the API. */
 export interface InfisicalSecret {
@@ -17,6 +17,8 @@ export interface InfisicalConnection {
     environment: string
     secretPath: string
     siteUrl: string
+    /** Optional secret keys prefix, always ending with an underscore. */
+    prefix: string
 }
 
 /** Timeout for each request to the Infisical API, in milliseconds. */
@@ -38,7 +40,8 @@ export function getInfisicalConnection(options?: InfisicalOptions): InfisicalCon
         projectId: options?.projectId || env.SMU_INFISICAL_PROJECT_ID,
         environment: options?.environment || env.SMU_INFISICAL_ENVIRONMENT || "prod",
         secretPath: options?.secretPath || env.SMU_INFISICAL_SECRET_PATH || "/",
-        siteUrl: options?.siteUrl || env.SMU_INFISICAL_SITE_URL || "https://app.infisical.com"
+        siteUrl: options?.siteUrl || env.SMU_INFISICAL_SITE_URL || "https://app.infisical.com",
+        prefix: normalizePrefix(options?.prefix)
     }
     if (!connection.clientSecret || !connection.projectId) {
         throw new Error("Infisical clientSecret and projectId are required when the clientId is set")
@@ -97,12 +100,13 @@ export async function infisicalRequest(connection: InfisicalConnection, accessTo
 
 /**
  * Get the secrets of the connection path, including imported ones, with references expanded.
- * Secrets defined in the path itself win over imported ones.
+ * Secrets are mapped by their settings key, with the connection prefix removed, so "SMU_app_url" and "app_url" both map to "app_url".
+ * Prefixed secrets win over unprefixed ones, then secrets defined in the path itself win over imported ones.
  * @param connection Infisical connection settings.
  * @param accessToken Access token returned by [[infisicalLogin]].
- * @returns Map of secret keys and values.
+ * @returns Map of settings keys and their matching secrets.
  */
-export async function getInfisicalSecrets(connection: InfisicalConnection, accessToken: string): Promise<Map<string, string>> {
+export async function getInfisicalSecrets(connection: InfisicalConnection, accessToken: string): Promise<Map<string, InfisicalSecret>> {
     const query = new URLSearchParams({
         projectId: connection.projectId,
         environment: connection.environment,
@@ -112,8 +116,20 @@ export async function getInfisicalSecrets(connection: InfisicalConnection, acces
     })
     const response = await infisicalRequest(connection, accessToken, "GET", `/api/v4/secrets?${query}`)
     const imported: InfisicalSecret[] = (response.imports || []).flatMap((item) => item.secrets || [])
+    const secrets: InfisicalSecret[] = [...imported, ...(response.secrets || [])]
+    const isPrefixed = (secret: InfisicalSecret) => secret.secretKey.startsWith(connection.prefix)
 
-    return new Map<string, string>([...imported, ...(response.secrets || [])].map((secret: InfisicalSecret) => [secret.secretKey, secret.secretValue]))
+    // Later entries win, so the prefixed secrets go last.
+    // Delete before setting so updated keys move to the end and keep their precedence when lowercased.
+    const sorted = [...secrets.filter((secret) => !isPrefixed(secret)), ...secrets.filter(isPrefixed)]
+    const result = new Map<string, InfisicalSecret>()
+    for (let secret of sorted) {
+        const key = isPrefixed(secret) ? secret.secretKey.substring(connection.prefix.length) : secret.secretKey
+        result.delete(key)
+        result.set(key, secret)
+    }
+
+    return result
 }
 
 /**
