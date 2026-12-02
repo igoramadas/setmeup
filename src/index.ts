@@ -368,7 +368,10 @@ class SetMeUp {
 
         // Skip unchanged values, so imported and referenced secrets are not copied as literals.
         // Changed values are saved to the existing (prefixed or not) secret key.
-        const secrets = entries.filter(([key, value]) => existing.get(key)?.secretValue !== value).map(([key, value]) => ({secretKey: existing.get(key)?.secretKey ?? key, secretValue: value}))
+        // New keys starting with the prefix get prefixed once more so loading strips it back to the original path.
+        const secrets = entries
+            .filter(([key, value]) => existing.get(key)?.secretValue !== value)
+            .map(([key, value]) => ({secretKey: existing.get(key)?.secretKey ?? (key.startsWith(connection.prefix) ? `${connection.prefix}${key}` : key), secretValue: value}))
         const keys = secrets.map((secret) => secret.secretKey)
 
         if (secrets.length > 0) {

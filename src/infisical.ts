@@ -120,8 +120,16 @@ export async function getInfisicalSecrets(connection: InfisicalConnection, acces
     const isPrefixed = (secret: InfisicalSecret) => secret.secretKey.startsWith(connection.prefix)
 
     // Later entries win, so the prefixed secrets go last.
+    // Delete before setting so updated keys move to the end and keep their precedence when lowercased.
     const sorted = [...secrets.filter((secret) => !isPrefixed(secret)), ...secrets.filter(isPrefixed)]
-    return new Map<string, InfisicalSecret>(sorted.map((secret) => [isPrefixed(secret) ? secret.secretKey.substring(connection.prefix.length) : secret.secretKey, secret]))
+    const result = new Map<string, InfisicalSecret>()
+    for (let secret of sorted) {
+        const key = isPrefixed(secret) ? secret.secretKey.substring(connection.prefix.length) : secret.secretKey
+        result.delete(key)
+        result.set(key, secret)
+    }
+
+    return result
 }
 
 /**
