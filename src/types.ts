@@ -65,6 +65,8 @@ export interface InfisicalOptions {
     secretPath?: string
     /** Infisical URL, default is $SMU_INFISICAL_SITE_URL or "https://app.infisical.com". */
     siteUrl?: string
+    /** Optional secret keys prefix, same as on loadFromEnv(), default is "SMU_". So "SMU_app_url" and "app_url" both map to settings.app.url. */
+    prefix?: string
     /** Overwrite current settings with loaded ones? Used on load only. */
     overwrite?: boolean
     /** Force secret keys to settings in lowercase? Used on load only. */

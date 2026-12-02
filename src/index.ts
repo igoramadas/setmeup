@@ -3,7 +3,7 @@
 import {CryptoAction, cryptoMethod} from "./cryptohelper"
 import {getInfisicalConnection, getInfisicalSecrets, infisicalLogin, infisicalRequest, parseInfisicalValue} from "./infisical"
 import {CryptoOptions, InfisicalOptions, LoadedFile, LoadEnvOptions, LoadOptions} from "./types"
-import {extend, flattenSettings, getFilePath, isArray, isPlainObject, isString, isUnsafeKey, loadFile, parseEnvValue} from "./utils"
+import {extend, flattenSettings, getFilePath, isArray, isPlainObject, isString, isUnsafeKey, loadFile, normalizePrefix, parseEnvValue} from "./utils"
 import EventEmitter from "eventemitter3"
 import fs from "fs"
 import path from "path"
@@ -265,14 +265,7 @@ class SetMeUp {
      * @event loadFromEnv
      */
     loadFromEnv = (prefix?: string, options?: LoadEnvOptions): any => {
-        // Use "SMU_" as default prefix.
-        if (!prefix || prefix == "") {
-            prefix = "SMU_"
-        }
-        // Make sure prefix ends with underscore!
-        else if (prefix.substring(prefix.length - 1) != "_") {
-            prefix += "_"
-        }
+        prefix = normalizePrefix(prefix)
 
         // Set default options.
         if (!options) options = {}
@@ -301,8 +294,9 @@ class SetMeUp {
     }
 
     /**
-     * Load settings from an Infisical project, with keys split by underscore the same way as on [[loadFromEnv]] (without a prefix).
-     * For instance the secret "app_server_hostname" is loaded as settings.app.server.hostname. JSON arrays are loaded as arrays.
+     * Load settings from an Infisical project, with keys split by underscore the same way as on [[loadFromEnv]], with the prefix being optional.
+     * For instance the secret "app_server_hostname" or "SMU_app_server_hostname" is loaded as settings.app.server.hostname.
+     * Prefixed secrets win over unprefixed ones. JSON arrays are loaded as arrays.
      * Does nothing if no Infisical client ID was set via options or $SMU_INFISICAL_CLIENT_ID.
      * @param options Infisical connection options, and load options defining if properties should be overwritten and forced to lowercase.
      * @returns Returns the loaded settings, or null if nothing was loaded.
@@ -318,7 +312,7 @@ class SetMeUp {
         }
 
         const values = await getInfisicalSecrets(connection, await infisicalLogin(connection))
-        const entries = [...values].map(([key, value]): [string, any] => [key, parseInfisicalValue(value)])
+        const entries = [...values].map(([key, secret]): [string, any] => [key, parseInfisicalValue(secret.secretValue)])
         const {result, loadedKeys} = this.parseFlatKeys(entries, options.lowercase, "SetMeUp.loadFromInfisical")
         const hasResult = Object.keys(result).length > 0
 
@@ -335,7 +329,8 @@ class SetMeUp {
 
     /**
      * Save the passed settings to an Infisical project, creating or updating the secrets, and merge them into the current settings.
-     * Keys are joined by underscore, so settings.app.server.hostname is saved as "app_server_hostname".
+     * Keys are joined by underscore, so settings.app.server.hostname is saved as "app_server_hostname",
+     * or to the existing secret that maps to it, for instance "SMU_app_server_hostname".
      * Arrays are saved as JSON, null values are skipped. Secrets that already have the same (expanded) value are not saved again.
      * Fails if a value has leading or trailing whitespace (Infisical trims values), or if existing secrets nested under
      * a saved key would take precedence over it when loading.
@@ -366,13 +361,14 @@ class SetMeUp {
 
         // Existing nested secrets win over a parent value when loading, so a parent can't replace them.
         const savedKeys = entries.map(([key]) => key)
-        const conflicts = [...existing.keys()].filter((existingKey) => !savedKeys.includes(existingKey) && savedKeys.some((key) => existingKey.startsWith(`${key}_`)))
+        const conflicts = [...existing].filter(([existingKey]) => !savedKeys.includes(existingKey) && savedKeys.some((key) => existingKey.startsWith(`${key}_`))).map(([, secret]) => secret.secretKey)
         if (conflicts.length > 0) {
             throw new Error(`Existing Infisical secrets would override the saved values, remove them first: ${conflicts.join(", ")}`)
         }
 
         // Skip unchanged values, so imported and referenced secrets are not copied as literals.
-        const secrets = entries.filter(([key, value]) => existing.get(key) !== value).map(([key, value]) => ({secretKey: key, secretValue: value}))
+        // Changed values are saved to the existing (prefixed or not) secret key.
+        const secrets = entries.filter(([key, value]) => existing.get(key)?.secretValue !== value).map(([key, value]) => ({secretKey: existing.get(key)?.secretKey ?? key, secretValue: value}))
         const keys = secrets.map((secret) => secret.secretKey)
 
         if (secrets.length > 0) {
