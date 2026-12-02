@@ -1,5 +1,10 @@
 # Changelog for SetMeUp
 
+## 2.2.0
+
+- NEW: Infisical secrets accept the env variables prefix (option `prefix`, default `SMU_`), so `SMU_app_url` and `app_url` both map to `settings.app.url`.
+- `saveToInfisical()` updates the existing matching secret, prefixed or not, instead of creating a duplicate.
+
 ## 2.1.1
 
 - NEW: Infisical integration with `loadFromInfisical()` and `saveToInfisical()`.
